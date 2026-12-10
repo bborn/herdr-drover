@@ -658,8 +658,10 @@ export default class Agents extends View {
     if (this.springing) { this.springing = null; cx.notify(); }
   }
 
-  peek(addr) {
-    run("terminal.peek", { terminal: addr });
+  // Show a sub-agent in the main pane, in place of its parent's terminal.
+  // Clicking the parent's row (pane.focus) brings the parent back.
+  show(addr, pane) {
+    run("terminal.show", pane ? { terminal: addr, pane } : { terminal: addr });
   }
 
   // Live sub-agents of `addr`, depth first, each with the tree lines in front of it.
@@ -674,7 +676,7 @@ export default class Agents extends View {
     });
   }
 
-  subRow(t, s, shown, compact) {
+  subRow(t, s, shown, compact, pane) {
     const k = s.t;
     const st = kidStatus(k, this.listed);
     const pic = icon(k.program, 14, t.foreground);
@@ -691,7 +693,7 @@ export default class Agents extends View {
       .text_size(12.5)
       .when(on, (el) => el.bg(t.raised))
       .hover((s) => s.bg(t.hover))
-      .on_click(() => this.peek(k.address))
+      .on_click(() => this.show(k.address, pane))
       .children(s.lines.map(l => div().self_start().mt(-4).w(9).h(17).mr(4).flex_none()
         .when(Boolean(l), el => el.border_l(1.5).border_color(t.input))
         .when(l === "└" || l === "├", el => el.border_b(1.5).rounded_bl(6))))
@@ -721,7 +723,7 @@ export default class Agents extends View {
     this.listed = new Map(list.map((a) => [a.address, a.status]));
     const all = terminals();
     this.migratePins(all);
-    const shown = focused()?.agent;
+    const shown = focused()?.shown ?? focused()?.agent;
     const now = Date.now();
     this.track(list, now);
     this.hold(list);
@@ -738,7 +740,7 @@ export default class Agents extends View {
       const subs = collapsed ? [] : this.tree(all, a.address);
       const r = row(a, i, subs);
       if (this.folded.has(a.address)) return [r];
-      return [r, ...subs.map((s) => this.subRow(t, s, shown, byPriority))];
+      return [r, ...subs.map((s) => this.subRow(t, s, shown, byPriority, a.pane))];
     };
 
     // The fold chevron; folded, the count too, colored by the most urgent one.
