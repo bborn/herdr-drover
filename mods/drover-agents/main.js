@@ -42,6 +42,9 @@ function title(tab, l) {
 const EMOJI = /^((?:\p{Extended_Pictographic}|\p{Regional_Indicator})(?:\uFE0F|\u200D\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator})*)\s*/u;
 // How long a dragged file has to rest on an agent before Herdr switches to it.
 const SPRING_MS = 600;
+// macOS repeats a drag's position while the pointer holds still, so a row with no move
+// for this long has been left.
+const SPRING_STALE_MS = 300;
 // How far an agent's row has to move before it's picked up to drop on another space.
 const LIFT_PX = 4;
 
@@ -522,9 +525,11 @@ export default class Agents extends View {
       ...(m.terminal ? [[`Copy id  ${m.terminal}`, "copy", () => {
         exec("sh", ["-c", 'printf %s "$1" | pbcopy', "sh", m.terminal]).then(() => notify({ title: `Copied ${m.terminal}`, level: "success", timeout: 1500 }));
       }]] : []),
-      ["Rename", "pencil", () => run("tab.rename", { id: m.tab })],
-      ["New tab", "plus", () => run("tab.new", { space: m.space })],
-      ["Close", "x", () => run("tab.close", { id: m.tab })],
+      ...(m.kill ? [["Close", "x", () => run("terminal.kill", { terminal: m.terminal })]] : [
+        ["Rename", "pencil", () => run("tab.rename", { id: m.tab })],
+        ["New tab", "plus", () => run("tab.new", { space: m.space })],
+        ["Close", "x", () => run("tab.close", { id: m.tab })],
+      ]),
     ];
     return v_flex()
       .w_full()
@@ -646,6 +651,9 @@ export default class Agents extends View {
     this.springTask = cx.timer.after(SPRING_MS, (cx) => {
       if (this.springing !== a.address) return;
       this.springing = null;
+      // A file dragged across the list on its way to a terminal gives no hover-out,
+      // so the row only counts as held if a move over it came in just now.
+      if (Date.now() - (this.springSeen ?? 0) > SPRING_STALE_MS) return cx.notify();
       run("pane.focus", { pane: a.pane });
       cx.notify();
     });
@@ -694,6 +702,7 @@ export default class Agents extends View {
       .when(on, (el) => el.bg(t.raised))
       .hover((s) => s.bg(t.hover))
       .on_click(() => this.show(k.address, pane))
+      .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "drover-agents", kind: "popup", width: 210, height: 82, props: { rowMenu: { terminal: k.address, kill: true } } }); })
       .children(s.lines.map(l => div().self_start().mt(-4).w(9).h(17).mr(4).flex_none()
         .when(Boolean(l), el => el.border_l(1.5).border_color(t.input))
         .when(l === "└" || l === "├", el => el.border_b(1.5).rounded_bl(6))))
@@ -760,8 +769,10 @@ export default class Agents extends View {
         .text_color(open ? t.dim : (t[top] ?? t.dim))
         .cursor_pointer()
         .hover((s) => s.bg(t.hover).text_color(t.foreground))
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_click((_e, cx) => {
           cx.stop_propagation();
+          this.endAgentDrag(cx);
           open ? this.folded.add(a.address) : this.folded.delete(a.address);
           cx.notify();
         })
@@ -852,6 +863,7 @@ export default class Agents extends View {
       .on_mouse_move((e, cx) => {
         if (this.adrag) return;
         if (e.pressed_button === "left") {
+          this.springSeen = Date.now();
           if (this.springing !== a.address && !a.focused) this.spring(a, cx);
         } else if (this.springing) this.unspring(cx);
       })
@@ -898,8 +910,10 @@ export default class Agents extends View {
         .cursor_pointer()
         .hover((s) => s.bg(t.hover).text_color(t.foreground))
         .tooltip(isPinned ? "Unpin" : "Pin to the top")
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_click((_e, cx) => {
           cx.stop_propagation();
+          this.endAgentDrag(cx);
           run("terminal.pin", { terminal: a.address, pinned: !isPinned });
           // The row moves away from under the pointer, and no hover-out comes.
           this.hovered = null;
@@ -943,8 +957,9 @@ export default class Agents extends View {
         .when(Boolean(own), el => el.child(own))
         .when(!own && full, el => el.child(spaceIcon(t, a.space_name, 16)))
         .when(!own && !full && Boolean(pic), el => el.child(div().id(`agent-fold-${a.address}`)
-          .when(subs.length > 0, el => el.on_click((_e, cx) => {
+          .when(subs.length > 0, el => el.on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => {
             cx.stop_propagation();
+            this.endAgentDrag(cx);
             this.folded.has(a.address) ? this.folded.delete(a.address) : this.folded.add(a.address);
             cx.notify();
           })).child(pic)))

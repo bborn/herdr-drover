@@ -245,7 +245,11 @@ export default class Tabs extends View {
         .when(c.status === "blocked", el => el.child(div().flex_none().px(6).py(1).rounded(5).text_size(11.5).bg(t.blocked).text_color(t.background).child("Needs you")))
         .when(c.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
         .when(c.status === "done", el => el.child(div().size(6).flex_none().rounded(3).bg(t.done)))
-        .when(Boolean(folder), el => el.child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.dim).child(folder)));
+        .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.dim).child(folder))
+        .child(div().id("tab-title-close").flex_none().p(3).rounded(4).text_color(t.dim).cursor_pointer()
+          .hover(s => s.bg(t.hover).text_color(t.foreground)).tooltip("Close tab")
+          .on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); })
+          .child(svg("mods/pane/close.svg").size(12)));
     };
     const bar = h_flex();
     this.windowMouse = typeof bar.on_window_mouse_move === "function";
