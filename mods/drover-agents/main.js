@@ -674,7 +674,12 @@ export default class Agents extends View {
 
   // Live sub-agents of `addr`, depth first, each with the tree lines in front of it.
   tree(all, addr, lead = []) {
-    const kids = all.filter((k) => k.parent === addr && k.state === "live");
+    if (this.kidsFrom !== all) {
+      this.kidsFrom = all;
+      this.kidsOf = new Map();
+      for (const k of all) if (k.parent && k.state === "live") (this.kidsOf.get(k.parent) ?? this.kidsOf.set(k.parent, []).get(k.parent)).push(k);
+    }
+    const kids = this.kidsOf.get(addr) ?? [];
     return kids.flatMap((k, i) => {
       const last = i === kids.length - 1;
       return [
@@ -731,6 +736,12 @@ export default class Agents extends View {
     let list = agents();
     this.listed = new Map(list.map((a) => [a.address, a.status]));
     const all = terminals();
+    this.kidsFrom = null;
+    // One snapshot of the host's lists per render: each call copies them over
+    // from the host, and with dozens of terminals repeating them per row ran
+    // render past its time limit.
+    const sps = spaces();
+    const allPanes = panes();
     this.migratePins(all);
     const shown = focused()?.shown ?? focused()?.agent;
     const now = Date.now();
@@ -783,10 +794,14 @@ export default class Agents extends View {
     // A row reads "space \u00b7 detail": the detail is a tab someone named or the
     // agent's own title, never an automatic tab number unless two rows would
     // otherwise read the same.
-    const tabs = spaces().flatMap(s => s.tabs);
+    const tabById = new Map(sps.flatMap(s => s.tabs).map(tb => [tb.id, tb]));
+    const labels = new Map();
     const label = (a) => {
-      const tab = tabs.find(tab => tab.id === a.tab);
-      return tab ? title(tab, lead(tab)) : a.title || a.program?.name || "";
+      if (labels.has(a.address)) return labels.get(a.address);
+      const tab = tabById.get(a.tab);
+      const v = tab ? title(tab, lead(tab, allPanes)) : a.title || a.program?.name || "";
+      labels.set(a.address, v);
+      return v;
     };
     const detail = new Map(list.map(a => [a.address, /^\d+$/.test(label(a)) ? null : label(a)]));
     const seen = {};
@@ -817,8 +832,7 @@ export default class Agents extends View {
     // last section when sorted by priority), so every tab can be reached from here.
     // Put-away tabs stay hidden, as they do everywhere else.
     const agentTabs = new Set(agents().map((a) => a.tab));
-    const allPanes = panes();
-    let plain = spaces().flatMap((sp) => sp.tabs.filter((tb) => !tb.settled && !agentTabs.has(tb.id)).map((tb) => {
+    let plain = sps.flatMap((sp) => sp.tabs.filter((tb) => !tb.settled && !agentTabs.has(tb.id)).map((tb) => {
       const l = lead(tb, allPanes);
       if (!l) return null;
       const name = title(tb, l);
@@ -835,7 +849,7 @@ export default class Agents extends View {
           if (!g) groups.push((g = { id: `sp-${x.space}`, label: x.space_name || "", space: true, sid: x.space, status: null, members: [], plain: [] }));
           g.plain.push(x);
         }
-        const order = spaces().map((sp) => sp.id);
+        const order = sps.map((sp) => sp.id);
         const pos = (g) => (g.id === "pinned" ? -1 : order.indexOf(g.sid));
         groups.sort((x, y) => pos(x) - pos(y));
       }
@@ -875,7 +889,7 @@ export default class Agents extends View {
 
     const lifted = this.adrag?.lifted ? this.adrag.address : null;
     // Where a dragged tab would land: a line under the row when moving down, over it when moving up.
-    const tabAt = new Map(spaces().flatMap((s) => s.tabs.map((tb) => [tb.id, tb.index])));
+    const tabAt = new Map(sps.flatMap((s) => s.tabs.map((tb) => [tb.id, tb.index])));
     const dropLine = (el, tab) => ((tabAt.get(tab) ?? 0) > (tabAt.get(this.adrag?.tab) ?? 0)
       ? el.rounded(0).border_b(2) : el.rounded(0).border_t(2)).border_color(t.accent);
     const row = (a, i, subs = []) => {
@@ -997,7 +1011,7 @@ export default class Agents extends View {
     // A group's header; it folds the group. Folded, it says how many and the most urgent state.
     // Every group after the first gets a hairline above it, so spaces read as blocks.
     const spaceLifted = this.sdrag?.lifted ? this.sdrag.sid : null;
-    const spaceIdx = (id) => spaces().findIndex((s) => s.id === id);
+    const spaceIdx = (id) => sps.findIndex((s) => s.id === id);
     const header = (g, gi) => {
       const open = !this.folded.has(g.id);
       const top = g.members.reduce((m, a) => ((RANK[a.status] ?? 0) > (RANK[m] ?? 0) ? a.status : m), null);
