@@ -869,10 +869,19 @@ export default class Agents extends View {
     const counts = { blocked: list.filter(inView.blocked).length, done: list.filter(inView.done).length };
     const view = collapsed ? "all" : this.view;
     if (view !== "all") {
-      list = list.filter(inView[view]);
-      pinned.splice(0, pinned.length, ...pinned.filter(inView[view]));
-      rest.splice(0, rest.length, ...rest.filter(inView[view]));
-    }
+      // Showing a done agent marks it seen (idle), and answering a blocked one sets
+      // it working. The agent you're on stays in the tab until you go to another,
+      // if it was in the tab the moment you got there.
+      const on = list.find((a) => a.focused)?.address ?? null;
+      if (on !== this.stay?.address || view !== this.stay?.view) {
+        this.stay = on && this.lastIn?.view === view && this.lastIn.set.has(on) ? { address: on, view } : { address: on, view, gone: true };
+      }
+      const keep = (a) => inView[view](a) || (a.address === this.stay.address && !this.stay.gone);
+      this.lastIn = { view, set: new Set(list.filter(inView[view]).map((a) => a.address)) };
+      list = list.filter(keep);
+      pinned.splice(0, pinned.length, ...pinned.filter(keep));
+      rest.splice(0, rest.length, ...rest.filter(keep));
+    } else this.lastIn = null;
     // Herdr's agent.next puts agents left out of this order after it, so
     // cmd-] / cmd-[ go to step() instead, which keeps to the chosen tab.
     setAgentOrder(list.map((a) => a.address));
