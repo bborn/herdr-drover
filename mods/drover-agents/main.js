@@ -301,6 +301,7 @@ export default class Agents extends View {
           this.filterInput.focus();
         } else if (c === "clear") this.clearFilter();
         else if (c === "all" || c === "blocked" || c === "done") this.setView(c);
+        else if (c === "latest") this.latest();
         else if (c === "back" || c === "forward") this.travel(c === "back" ? -1 : 1);
         else if (c === "next" || c === "prev") this.step(c === "next" ? 1 : -1);
         else if (c === "drop") {
@@ -692,6 +693,15 @@ export default class Agents extends View {
     this.histAt = i;
     this.going = hist[i];
     run("pane.focus", { pane: hist[i] });
+  }
+
+  // The agent the newest "needs you" toast was about (cmd-g here): of the agents
+  // that need you, the one whose state changed last. With none, the newest done one.
+  latest() {
+    const all = agents();
+    const pick = (st) => all.filter((a) => a.status === st).sort((x, y) => this.since(y) - this.since(x))[0];
+    const a = pick("blocked") ?? pick("done");
+    if (a) run("agent.focus", { terminal: a.address });
   }
 
   // All, Needs you or Done (cmd-alt-1/2/3), remembered across reloads.
