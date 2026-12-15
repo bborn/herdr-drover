@@ -300,6 +300,7 @@ export default class Agents extends View {
           this.filterOpen = true;
           this.filterInput.focus();
         } else if (c === "clear") this.clearFilter();
+        else if (c === "next" || c === "prev") this.step(c === "next" ? 1 : -1);
         else if (c === "drop") {
           // The spaces list took an agent dropped on one of its rows.
           const d = shared("agent.drop");
@@ -668,6 +669,16 @@ export default class Agents extends View {
     if (this.springing) { this.springing = null; cx.notify(); }
   }
 
+  // The next or previous agent in the list as drawn (only Needs you or Done when one
+  // is chosen), wrapping around. From an agent not in it, next goes to the first.
+  step(dir) {
+    const order = this.order ?? [];
+    if (!order.length) return;
+    const here = order.findIndex((a) => a.address === focused()?.agent);
+    const i = here < 0 ? (dir > 0 ? 0 : order.length - 1) : (here + dir + order.length) % order.length;
+    run("pane.focus", { pane: order[i].pane });
+  }
+
   // Show a sub-agent in the main pane, in place of its parent's terminal.
   // Clicking the parent's row (pane.focus) brings the parent back.
   show(addr, pane) {
@@ -756,7 +767,6 @@ export default class Agents extends View {
     const pinned = list.filter((a) => a.pinned);
     const rest = list.filter((a) => !a.pinned);
     list = [...pinned, ...rest];
-    setAgentOrder(list.map((a) => a.address));
 
     const withKids = (a, i) => {
       const subs = collapsed ? [] : this.tree(all, a.address);
@@ -821,6 +831,10 @@ export default class Agents extends View {
       pinned.splice(0, pinned.length, ...pinned.filter(inView[view]));
       rest.splice(0, rest.length, ...rest.filter(inView[view]));
     }
+    // Herdr's agent.next puts agents left out of this order after it, so
+    // cmd-] / cmd-[ go to step() instead, which keeps to the chosen tab.
+    setAgentOrder(list.map((a) => a.address));
+    this.order = list.map((a) => ({ address: a.address, pane: a.pane }));
     const q = parseFilter(this.filterText);
     const filtering = !filterEmpty(q);
     if (filtering) {
