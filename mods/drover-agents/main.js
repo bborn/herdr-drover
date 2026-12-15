@@ -301,6 +301,7 @@ export default class Agents extends View {
           this.filterInput.focus();
         } else if (c === "clear") this.clearFilter();
         else if (c === "all" || c === "blocked" || c === "done") this.setView(c);
+        else if (c === "back" || c === "forward") this.travel(c === "back" ? -1 : 1);
         else if (c === "next" || c === "prev") this.step(c === "next" ? 1 : -1);
         else if (c === "drop") {
           // The spaces list took an agent dropped on one of its rows.
@@ -670,6 +671,29 @@ export default class Agents extends View {
     if (this.springing) { this.springing = null; cx.notify(); }
   }
 
+  // Every pane you land on, like a browser's history, for back and forward
+  // (cmd-left / cmd-right here). Going back and then somewhere new drops what was ahead.
+  remember(pane) {
+    this.hist ??= [];
+    this.histAt ??= -1;
+    if (!pane || pane === this.hist[this.histAt]) return;
+    // Arriving where back/forward sent us keeps the history as it is.
+    if (pane === this.going) { this.going = null; return; }
+    this.hist = [...this.hist.slice(0, this.histAt + 1), pane].slice(-100);
+    this.histAt = this.hist.length - 1;
+  }
+
+  travel(dir) {
+    const hist = this.hist ?? [];
+    const live = new Set(panes().map((p) => p.pane));
+    let i = (this.histAt ?? -1) + dir;
+    while (i >= 0 && i < hist.length && !live.has(hist[i])) i += dir;
+    if (i < 0 || i >= hist.length) return;
+    this.histAt = i;
+    this.going = hist[i];
+    run("pane.focus", { pane: hist[i] });
+  }
+
   // All, Needs you or Done (cmd-alt-1/2/3), remembered across reloads.
   setView(id) {
     this.view = id;
@@ -764,6 +788,7 @@ export default class Agents extends View {
     const allPanes = panes();
     this.migratePins(all);
     const shown = focused()?.shown ?? focused()?.agent;
+    this.remember(focused()?.pane);
     const now = Date.now();
     this.track(list, now);
     this.hold(list);
