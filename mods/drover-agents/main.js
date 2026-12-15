@@ -45,6 +45,9 @@ const SPRING_MS = 600;
 // macOS repeats a drag's position while the pointer holds still, so a row with no move
 // for this long has been left.
 const SPRING_STALE_MS = 300;
+// How long an agent you left stays in Needs you / Done, the last FADE_MS of it fading.
+const LINGER_MS = 5000;
+const FADE_MS = 1000;
 // How far an agent's row has to move before it's picked up to drop on another space.
 const LIFT_PX = 4;
 
@@ -874,14 +877,21 @@ export default class Agents extends View {
       // if it was in the tab the moment you got there.
       const on = list.find((a) => a.focused)?.address ?? null;
       if (on !== this.stay?.address || view !== this.stay?.view) {
+        // The one you left lingers a moment, then fades out.
+        if (this.stay?.address && !this.stay.gone && view === this.stay.view && !inView[view](list.find((a) => a.address === this.stay.address) ?? {})) {
+          (this.leaving ??= new Map()).set(this.stay.address, { view, at: Date.now() });
+          for (let t = LINGER_MS - FADE_MS; t <= LINGER_MS + 50; t += 100) cx?.timer?.after(t, (cx) => cx.notify());
+        }
         this.stay = on && this.lastIn?.view === view && this.lastIn.set.has(on) ? { address: on, view } : { address: on, view, gone: true };
       }
-      const keep = (a) => inView[view](a) || (a.address === this.stay.address && !this.stay.gone);
+      const now = Date.now();
+      for (const [k, v] of this.leaving ?? []) if (now - v.at >= LINGER_MS || v.view !== view || k === on) this.leaving.delete(k);
+      const keep = (a) => inView[view](a) || (a.address === this.stay.address && !this.stay.gone) || Boolean(this.leaving?.has(a.address));
       this.lastIn = { view, set: new Set(list.filter(inView[view]).map((a) => a.address)) };
       list = list.filter(keep);
       pinned.splice(0, pinned.length, ...pinned.filter(keep));
       rest.splice(0, rest.length, ...rest.filter(keep));
-    } else this.lastIn = null;
+    } else { this.lastIn = null; this.leaving?.clear(); }
     // Herdr's agent.next puts agents left out of this order after it, so
     // cmd-] / cmd-[ go to step() instead, which keeps to the chosen tab.
     setAgentOrder(list.map((a) => a.address));
@@ -1030,6 +1040,7 @@ export default class Agents extends View {
         .when(a.focused, (el) => el.bg(t.selected))
         .when(a.address === cursor, (el) => el.border(1).border_color(t.accent))
         .when(lifted === a.address, (el) => el.opacity(0.4))
+        .when(Boolean(this.leaving?.has(a.address)), (el) => el.opacity(Math.max(0.05, Math.min(1, (LINGER_MS - (Date.now() - this.leaving.get(a.address).at)) / FADE_MS))))
         .when(Boolean(lifted) && this.over === a.tab, (el) => dropLine(el, a.tab))
         .when(Boolean(lifted) && this.target === a.space && a.space !== this.adrag?.space, (el) => el.bg(t.selected).border(1).border_color(t.accent))
         .cursor_pointer()
