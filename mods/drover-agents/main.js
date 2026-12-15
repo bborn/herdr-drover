@@ -300,6 +300,7 @@ export default class Agents extends View {
           this.filterOpen = true;
           this.filterInput.focus();
         } else if (c === "clear") this.clearFilter();
+        else if (c === "all" || c === "blocked" || c === "done") this.setView(c);
         else if (c === "next" || c === "prev") this.step(c === "next" ? 1 : -1);
         else if (c === "drop") {
           // The spaces list took an agent dropped on one of its rows.
@@ -667,6 +668,12 @@ export default class Agents extends View {
     this.springTask?.cancel();
     this.springTask = null;
     if (this.springing) { this.springing = null; cx.notify(); }
+  }
+
+  // All, Needs you or Done (cmd-alt-1/2/3), remembered across reloads.
+  setView(id) {
+    this.view = id;
+    localStorage.setItem("view", id);
   }
 
   // The next or previous agent in the list as drawn (only Needs you or Done when one
@@ -1143,7 +1150,8 @@ export default class Agents extends View {
             .text_size(12).font_semibold().text_color(on ? t.foreground : t.dim).cursor_pointer()
             .when(on, (el) => el.bg(t.chrome).shadow_sm())
             .when(!on, (el) => el.hover((s) => s.text_color(t.foreground)))
-            .on_click((_e, cx) => { this.view = id; localStorage.setItem("view", id); cx.notify(); })
+            .tooltip(`${name}  \u2325\u2318${["all", "blocked", "done"].indexOf(id) + 1}`)
+            .on_click((_e, cx) => { this.setView(id); cx.notify(); })
             .child(name)
             .when(Boolean(n), (el) => el.child(div().min_w(16).h(16).px(4).rounded(8).flex().items_center().justify_center()
               .text_size(10.5).font_bold().bg(id === "blocked" ? t.blocked : t.done).text_color(t.background ?? "#000").child(String(n))));
