@@ -251,6 +251,8 @@ export default class Agents extends View {
   init(_props, cx) {
     if (props()?.sortMenu || props()?.rowMenu) return;
     this.folded = new Set();
+    // All, Needs you or Done, as in afkterm's tab list; kept across reloads.
+    this.view = localStorage.getItem("view") ?? "all";
     // Each agent's last state and when it changed (ms), kept across restarts.
     this.changed = JSON.parse(localStorage.getItem("changed") ?? "{}");
     this.pendingPins = JSON.parse(localStorage.getItem("pins") ?? "[]");
@@ -810,6 +812,15 @@ export default class Agents extends View {
       if (detail.get(a.address) == null && seen[`${a.space_name}\u0000`] > 1) detail.set(a.address, label(a));
     }
 
+    // The All / Needs you / Done tabs. Needs you counts an agent whose sub-agent is blocked too.
+    const inView = { blocked: (a) => rankOf(a) >= RANK.blocked, done: (a) => a.status === "done" };
+    const counts = { blocked: list.filter(inView.blocked).length, done: list.filter(inView.done).length };
+    const view = collapsed ? "all" : this.view;
+    if (view !== "all") {
+      list = list.filter(inView[view]);
+      pinned.splice(0, pinned.length, ...pinned.filter(inView[view]));
+      rest.splice(0, rest.length, ...rest.filter(inView[view]));
+    }
     const q = parseFilter(this.filterText);
     const filtering = !filterEmpty(q);
     if (filtering) {
@@ -839,6 +850,7 @@ export default class Agents extends View {
       return { plain: true, address: tb.id, pane: l.pane, terminal: l.terminal, tab: tb.id, space: sp.id, space_name: sp.name, program: l.program, focused: sp.active && tb.active, status: null,
         title: /^\d+$/.test(name) ? l.program?.name || name : name };
     }).filter(Boolean));
+    if (view !== "all") plain = [];
     if (filtering) plain = q.statuses.length || q.pinned === true ? [] : plain.filter((x) => this.matches(x, q, x.title));
     if (!collapsed) {
       if (byPriority) {
@@ -1110,6 +1122,20 @@ export default class Agents extends View {
             ),
         ),
       )
+      .when(!collapsed, (el) => el.child(h_flex().flex_none().mx(10).mt(4).mb(6).p(3).gap(3).rounded(9).bg(t.raised)
+        .children([["all", "All"], ["blocked", "Needs you"], ["done", "Done"]].map(([id, name]) => {
+          const on = view === id, n = counts[id];
+          return h_flex().id(`ag-view-${id}`).flex_1().h(24).gap(5).rounded(7).items_center().justify_center()
+            .text_size(12).font_semibold().text_color(on ? t.foreground : t.dim).cursor_pointer()
+            .when(on, (el) => el.bg(t.chrome).shadow_sm())
+            .when(!on, (el) => el.hover((s) => s.text_color(t.foreground)))
+            .on_click((_e, cx) => { this.view = id; localStorage.setItem("view", id); cx.notify(); })
+            .child(name)
+            .when(Boolean(n), (el) => el.child(div().min_w(16).h(16).px(4).rounded(8).flex().items_center().justify_center()
+              .text_size(10.5).font_bold().bg(id === "blocked" ? t.blocked : t.done).text_color(t.background ?? "#000").child(String(n))));
+        }))))
+      .when(view !== "all" && !collapsed && rows.length === 0, (el) => el.child(div().px(16).py(20).text_size(12.5).text_color(t.dim)
+        .child(view === "blocked" ? "Nothing needs you right now." : "Nothing has finished since you last looked.")))
       .when(this.filterOpen && !collapsed, (el) =>
         el.child(
           h_flex()
