@@ -36,22 +36,6 @@ To do it by hand, copy `layouts/drover.json` to `~/.config/herdr-app/layouts/`, 
 The keys are for macOS only. On Linux or Windows, change `cmd` to `ctrl` and pick
 keys that don't clash with your terminal.
 
-## Highlight text in a terminal
-
-Select text in any terminal and a small bar appears at the pointer with two actions:
-
-- **Ask in side chat** splits the pane and starts an agent beside it (Codex if you
-  highlighted in Codex, otherwise Claude), in the same folder, with the highlighted text
-  already in its input as a quote. You type the question and send it.
-- **Quote** puts the text in the input of the terminal you highlighted in, as a `> ` block,
-  ready for your reply.
-
-This also works in a program that takes the mouse, such as Claude Code with `"tui": "fullscreen"`:
-drag as usual, and the text it copies is used. Holding Shift while dragging makes Herdr do the
-selection instead. Nothing is sent for you. The bar closes when the selection goes. For a selection made or
-extended with the keyboard, bind `drover-selection.open` (the bar), `drover-selection.quote` or
-`drover-selection.side-chat` in `keys.json`.
-
 ## On your phone
 
 To check on your agents away from your desk, see [afkterm](https://github.com/bborn/afkterm).
@@ -69,9 +53,6 @@ Some of these mods run programs on your machine:
 - `drover-close-tab` runs `mkdir`, `sh` and its own `reap.sh`, which calls
   `herdr-app ls` and `herdr-app do terminal.kill` to end a closed tab's terminals
   once the reopen window has passed.
-- `drover-selection` runs `herdr-app do pane.split` to start the side chat and `hc get` to
-  see when it's ready. Quote and side chat paste through the clipboard, and put your
-  previous clipboard text back afterwards.
 - `drover-reopen-tab` runs `~/.local/bin/herdr-app do` and `rm`.
 
 Closed tabs are remembered in `data/tab-undo/` inside your Herdr folder. None of

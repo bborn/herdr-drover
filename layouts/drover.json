@@ -177,16 +177,6 @@
           "size": {
             "px": 28
           }
-        },
-        {
-          "id": "selection",
-          "type": "block",
-          "content": {
-            "mod": "drover-selection"
-          },
-          "size": {
-            "px": 0
-          }
         }
       ],
       "resizable": false
