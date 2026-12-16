@@ -8,7 +8,10 @@
     "cmd-shift-b": "layout.toggle:spaces",
     "ctrl-cmd-left": "mod.open:drover-pane-smaller",
     "ctrl-cmd-right": "mod.open:drover-pane-larger",
-    "ctrl-cmd-=": "mod.open:drover-pane-even"
+    "ctrl-cmd-=": "mod.open:drover-pane-even",
+    "cmd-p": "mod.open:drover-search",
+    "cmd-shift-m": "mod.open:drover-mention",
+    "cmd-ctrl-p": "mod.open:picker"
   },
   "layout:drover": {
     "cmd-shift-\\": "drover-agents.filter"

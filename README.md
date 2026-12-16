@@ -23,6 +23,9 @@ To do it by hand, copy `layouts/drover.json` to `~/.config/herdr-app/layouts/`, 
 
 | Key | What it does |
 |---|---|
+| ⌘P | Search every terminal and your past Claude Code sessions |
+| ⌘⇧M | Mention another terminal in the chat you're typing in |
+| ⌘⌃P | Herdr's "Go to…" picker, moved from ⌘P |
 | ⌘T | New tab in the space's own folder |
 | ⌘W | Close the tab, after asking. Its terminals keep running for a while so you can bring it back |
 | ⌘⇧T | Reopen the last closed tab, with its agents still running |
@@ -35,6 +38,45 @@ To do it by hand, copy `layouts/drover.json` to `~/.config/herdr-app/layouts/`, 
 
 The keys are for macOS only. On Linux or Windows, change `cmd` to `ctrl` and pick
 keys that don't clash with your terminal.
+
+## Highlight text in a terminal
+
+Select text in any terminal and a small bar appears at the pointer with two actions:
+
+- **Ask in side chat** splits the pane and starts an agent beside it (Codex if you
+  highlighted in Codex, otherwise Claude), in the same folder, with the highlighted text
+  already in its input as a quote. You type the question and send it.
+- **Quote** puts the text in the input of the terminal you highlighted in, as a `> ` block,
+  ready for your reply.
+
+This also works in a program that takes the mouse, such as Claude Code with `"tui": "fullscreen"`:
+drag as usual, and the text it copies is used. Holding Shift while dragging makes Herdr do the
+selection instead. Nothing is sent for you. The bar closes when the selection goes. For a selection made or
+extended with the keyboard, bind `drover-selection.open` (the bar), `drover-selection.quote` or
+`drover-selection.side-chat` in `keys.json`.
+
+## Search everything
+
+Press ⌘P and type. You'll see the terminals that match by tab, space, folder or branch name,
+or by the text on screen and in the scrollback, followed by past Claude Code sessions where
+you or Claude said it. Enter goes to the terminal, or resumes the session in a new tab. A
+session that's still open in a terminal will be opened a second time, so pick the terminal for
+those.
+
+Sessions are searched in your own messages and Claude's replies (tool output is left out), and
+words shorter than 3 letters are skipped there. A program in fullscreen mode has no scrollback,
+so only its screen is searched.
+
+## Mention another terminal
+
+Press ⌘⇧M in a chat, pick a terminal and a line like this is added to your input, unsent:
+
+```
+[Herdr terminal t7 "web-app / tests" (Codex, ~/code/web-app). Read its screen: hc read t7. Message it: hc send t7 "..." (it will see who sent it).]
+```
+
+The agent you send it to can then read that terminal or message it with `hc`. It works in any
+agent that can run shell commands. The line is pasted through the clipboard and stays there.
 
 ## On your phone
 
@@ -53,7 +95,15 @@ Some of these mods run programs on your machine:
 - `drover-close-tab` runs `mkdir`, `sh` and its own `reap.sh`, which calls
   `herdr-app ls` and `herdr-app do terminal.kill` to end a closed tab's terminals
   once the reopen window has passed.
+- `drover-selection` runs `herdr-app do pane.split` to start the side chat and `hc get` to
+  see when it's ready. Quote and side chat paste through the clipboard, and put your
+  previous clipboard text back afterwards.
 - `drover-reopen-tab` runs `~/.local/bin/herdr-app do` and `rm`.
+- `drover-search` reads every terminal's text when you open it. It runs `python3` (its own
+  `index.py`), which reads your Claude Code transcripts in `~/.claude/projects` and keeps a
+  copy of the conversation text in `~/.cache/drover-search/index.db`, and `sqlite3` to search
+  it. Delete that folder to remove the index.
+- `drover-mention` reads terminals' text the same way, to match what you type.
 
 Closed tabs are remembered in `data/tab-undo/` inside your Herdr folder. None of
 the mods make web requests.
