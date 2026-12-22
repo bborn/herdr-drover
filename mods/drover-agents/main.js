@@ -45,6 +45,8 @@ const SPRING_MS = 600;
 // macOS repeats a drag's position while the pointer holds still, so a row with no move
 // for this long has been left.
 const SPRING_STALE_MS = 300;
+// How often to look for Claude Code subagents.
+const CLAUDE_POLL_MS = 5000;
 // How long an agent you left stays in Needs you / Done, the last FADE_MS of it fading.
 const LINGER_MS = 5000;
 const FADE_MS = 1000;
@@ -262,6 +264,11 @@ export default class Agents extends View {
     if (!this.pendingPins.length) localStorage.removeItem("pins");
     this.migratingPins = new Set();
     cx.timer.every(30000, (cx) => cx.notify());
+    // Claude Code's own subagents (Task tool) run inside its process, with no
+    // terminal for Herdr to list; a helper reads them from Claude's files.
+    this.ccKids = {};
+    this.pollClaude(cx);
+    cx.timer.every(CLAUDE_POLL_MS, (cx) => this.pollClaude(cx));
     this.filterOpen = false;
     this.filterText = "";
     this.filterInput = InputState.new({ placeholder: "[space] is:blocked @laptop text" });
@@ -707,6 +714,50 @@ export default class Agents extends View {
     if (a) run("agent.focus", { terminal: a.address });
   }
 
+  pollClaude(cx) {
+    if (this.ccBusy) return;
+    const list = agents().filter((a) => a.app === "claude-code" && !a.address.includes("/")).map((a) => a.address);
+    if (!list.length) return;
+    this.ccBusy = true;
+    cx.spawn(async (cx) => {
+      try {
+        const r = await exec("python3", [`${home()}/.config/herdr-app/mods/drover-agents/claude-subagents.py`, JSON.stringify(list)], { timeout: 20000 });
+        const out = r.stdout.trim();
+        if (r.code === 0 && out && out !== this.ccRaw) {
+          this.ccRaw = out;
+          this.ccKids = JSON.parse(out);
+          cx.notify();
+        }
+      } catch {}
+      this.ccBusy = false;
+    });
+  }
+
+  // A Claude Code subagent under its agent: what it's doing, how long it's been at it.
+  ccRow(t, s, a, now) {
+    const k = s.cc;
+    return h_flex()
+      .id(`cc-${k.id}`)
+      .pl(39)
+      .pr(8)
+      .rounded(8)
+      .h(26)
+      .flex_none()
+      .gap(0)
+      .items_center()
+      .text_size(12.5)
+      .hover((el) => el.bg(t.hover))
+      .tooltip([k.type, k.model].filter(Boolean).join(" \u00b7 "))
+      .on_click(() => run("pane.focus", { pane: a.pane }))
+      .children(s.lines.map(l => div().self_start().mt(-4).w(9).h(17).mr(4).flex_none()
+        .when(Boolean(l), el => el.border_l(1.5).border_color(t.input))
+        .when(l === "\u2514" || l === "\u251c", el => el.border_b(1.5).rounded_bl(6))))
+      .child(div().mr(8).child(icon(a.program, 14, t.foreground) ?? div().w(14)))
+      .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(k.desc || k.type))
+      .child(div().flex_none().ml(6).text_size(11).text_color(t.dim).child(duration(now - k.started)))
+      .child(div().ml(6).child(this.status(t, { status: "working" }, true)));
+  }
+
   // All, Needs you or Done (cmd-alt-1/2/3), remembered across reloads.
   setView(id) {
     this.view = id;
@@ -814,15 +865,20 @@ export default class Agents extends View {
     list = [...pinned, ...rest];
 
     const withKids = (a, i) => {
-      const subs = collapsed ? [] : this.tree(all, a.address);
+      let subs = collapsed ? [] : this.tree(all, a.address);
+      const cc = collapsed ? [] : (this.ccKids?.[a.address] ?? []);
+      if (cc.length) {
+        subs = subs.map((s) => (s.lines[0] === "\u2514" ? { ...s, lines: ["\u251c", ...s.lines.slice(1)] } : s));
+        subs.push(...cc.map((k, j) => ({ cc: k, lines: [j === cc.length - 1 ? "\u2514" : "\u251c"] })));
+      }
       const r = row(a, i, subs);
       if (this.folded.has(a.address)) return [r];
-      return [r, ...subs.map((s) => this.subRow(t, s, shown, byPriority, a.pane))];
+      return [r, ...subs.map((s) => (s.cc ? this.ccRow(t, s, a, now) : this.subRow(t, s, shown, byPriority, a.pane)))];
     };
 
     // The fold chevron; folded, the count too, colored by the most urgent one.
     const fold = (a, subs) => {
-      const sts = subs.map((s) => kidStatus(s.t, this.listed));
+      const sts = subs.map((s) => (s.cc ? "working" : kidStatus(s.t, this.listed)));
       const top = sts.reduce((m, s) => ((RANK[s] ?? 0) > (RANK[m] ?? 0) ? s : m), null);
       const open = !this.folded.has(a.address);
       return div()

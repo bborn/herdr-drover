@@ -92,6 +92,11 @@ Some of these mods run programs on your machine:
   show its branch, on whichever machine the space is on, and watches the repo's
   folder so the branch stays current. It also runs `hc machine` commands to list
   your machines and to reconnect one when you ask it to.
+- `drover-agents` runs `python3` on its own `claude-subagents.py` every 5 seconds to list
+  Claude Code's subagents under their agent. It calls `hc get` for each Claude agent's pid,
+  reads `sessions/<pid>.json`, the session's `subagents/*.meta.json` and transcript under
+  your Claude config folders (read only), and keeps a small cache in
+  `~/.cache/herdr-claude-subagents.json`.
 - `drover-close-tab` runs `mkdir`, `sh` and its own `reap.sh`, which calls
   `herdr-app ls` and `herdr-app do terminal.kill` to end a closed tab's terminals
   once the reopen window has passed.
