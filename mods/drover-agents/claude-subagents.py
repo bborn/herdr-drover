@@ -115,6 +115,7 @@ def running(transcript, cache):
             "desc": meta.get("description") or "",
             "model": meta.get("model"),
             "started": int(started * 1000),
+            "path": meta_path[: -len(".meta.json")] + ".jsonl",
         })
     out.sort(key=lambda a: a["started"])
     return out

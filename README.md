@@ -97,6 +97,9 @@ Some of these mods run programs on your machine:
   reads `sessions/<pid>.json`, the session's `subagents/*.meta.json` and transcript under
   your Claude config folders (read only), and keeps a small cache in
   `~/.cache/herdr-claude-subagents.json`.
+  Clicking a subagent starts `hc run --bg --no-notify --parent <agent>` with its
+  `claude-subagent-view.py`, which follows that subagent's transcript, and shows it in the
+  agent's pane.
 - `drover-close-tab` runs `mkdir`, `sh` and its own `reap.sh`, which calls
   `herdr-app ls` and `herdr-app do terminal.kill` to end a closed tab's terminals
   once the reopen window has passed.

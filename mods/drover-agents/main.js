@@ -3,7 +3,7 @@
 
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
-import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout, nextCommand, exec, home, notify } from "herdr";
+import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout, nextCommand, exec, hc, home, notify } from "herdr";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -45,6 +45,8 @@ const SPRING_MS = 600;
 // macOS repeats a drag's position while the pointer holds still, so a row with no move
 // for this long has been left.
 const SPRING_STALE_MS = 300;
+// Marks the terminal that shows a Claude Code subagent's transcript.
+const CC_LABEL = "herdr.claude-sub";
 // How often to look for Claude Code subagents.
 const CLAUDE_POLL_MS = 5000;
 // How long an agent you left stays in Needs you / Done, the last FADE_MS of it fading.
@@ -733,9 +735,34 @@ export default class Agents extends View {
     });
   }
 
+  // The live terminal showing subagent `id`'s transcript, if one was started.
+  ccView(id) {
+    return terminals().find((k) => k.state === "live" && k.labels?.[CC_LABEL] === id)?.address ?? null;
+  }
+
+  // Shows a subagent's transcript in its agent's pane, the way a sub-agent
+  // terminal is shown; clicking the agent's own row brings the agent back.
+  // The viewer is a child of the agent (so it ends with it) that never types
+  // anything into the agent (--no-notify).
+  openCc(k, a, cx) {
+    const view = this.ccView(k.id);
+    if (view) return this.show(view, a.pane);
+    if (!k.path) return;
+    cx.spawn(async () => {
+      const script = `${home()}/.config/herdr-app/mods/drover-agents/claude-subagent-view.py`;
+      const r = await hc(["run", "--bg", "--json", "--no-notify", "--parent", a.address, "--label", `${CC_LABEL}=${k.id}`, "python3", script, k.path]);
+      let addr = null;
+      try { addr = JSON.parse(r.stdout).address; } catch {}
+      if (addr) this.show(addr, a.pane);
+      else notify({ title: "Couldn't open that subagent", level: "error", timeout: 3000 });
+    });
+  }
+
   // A Claude Code subagent under its agent: what it's doing, how long it's been at it.
-  ccRow(t, s, a, now) {
+  ccRow(t, s, a, now, shown) {
     const k = s.cc;
+    const view = this.ccView(k.id);
+    const on = Boolean(view) && view === shown;
     return h_flex()
       .id(`cc-${k.id}`)
       .pl(39)
@@ -748,12 +775,13 @@ export default class Agents extends View {
       .text_size(12.5)
       .hover((el) => el.bg(t.hover))
       .tooltip([k.type, k.model].filter(Boolean).join(" \u00b7 "))
-      .on_click(() => run("pane.focus", { pane: a.pane }))
+      .when(on, (el) => el.bg(t.raised))
+      .on_click((_e, cx) => this.openCc(k, a, cx))
       .children(s.lines.map(l => div().self_start().mt(-4).w(9).h(17).mr(4).flex_none()
         .when(Boolean(l), el => el.border_l(1.5).border_color(t.input))
         .when(l === "\u2514" || l === "\u251c", el => el.border_b(1.5).rounded_bl(6))))
       .child(div().mr(8).child(icon(a.program, 14, t.foreground) ?? div().w(14)))
-      .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(k.desc || k.type))
+      .child(div().flex_1().min_w(0).truncate().text_color(on ? t.foreground : t.muted).child(k.desc || k.type))
       .child(div().flex_none().ml(6).text_size(11).text_color(t.dim).child(duration(now - k.started)))
       .child(div().ml(6).child(this.status(t, { status: "working" }, true)));
   }
@@ -785,7 +813,7 @@ export default class Agents extends View {
     if (this.kidsFrom !== all) {
       this.kidsFrom = all;
       this.kidsOf = new Map();
-      for (const k of all) if (k.parent && k.state === "live") (this.kidsOf.get(k.parent) ?? this.kidsOf.set(k.parent, []).get(k.parent)).push(k);
+      for (const k of all) if (k.parent && k.state === "live" && !k.labels?.[CC_LABEL]) (this.kidsOf.get(k.parent) ?? this.kidsOf.set(k.parent, []).get(k.parent)).push(k);
     }
     const kids = this.kidsOf.get(addr) ?? [];
     return kids.flatMap((k, i) => {
@@ -873,7 +901,7 @@ export default class Agents extends View {
       }
       const r = row(a, i, subs);
       if (this.folded.has(a.address)) return [r];
-      return [r, ...subs.map((s) => (s.cc ? this.ccRow(t, s, a, now) : this.subRow(t, s, shown, byPriority, a.pane)))];
+      return [r, ...subs.map((s) => (s.cc ? this.ccRow(t, s, a, now, shown) : this.subRow(t, s, shown, byPriority, a.pane)))];
     };
 
     // The fold chevron; folded, the count too, colored by the most urgent one.
